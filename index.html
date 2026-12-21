@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Kaslı Kafa Topu</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800;900&display=swap');
     * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
@@ -333,6 +334,7 @@
               <span class="text-[11px] font-bold text-slate-400">Mod:</span>
               <button class="pill-btn active" data-mode="cpu">1P (CPU)</button>
               <button class="pill-btn" data-mode="2p">2 Kişilik</button>
+              <button class="pill-btn" data-mode="online">🌐 Online</button>
             </div>
             <div id="diffGroup" class="flex items-center gap-1.5">
               <span class="text-[11px] font-bold text-slate-400">Zorluk:</span>
@@ -345,6 +347,29 @@
               <button class="pill-btn active" data-dur="60">60 sn</button>
               <button class="pill-btn" data-dur="90">90 sn</button>
               <button class="pill-btn" data-dur="goals5">5 Gol</button>
+            </div>
+          </div>
+
+          <!-- Online Room Panel (PeerJS) -->
+          <div id="onlinePanel" class="hidden mb-3 p-3 rounded-2xl bg-emerald-950/40 border border-emerald-400/35">
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-2.5">
+              <div class="flex items-center gap-2">
+                <button id="createRoomBtn" type="button" class="pill-btn bg-emerald-500/25 border-emerald-400/60 text-emerald-200 hover:bg-emerald-500/40 px-3.5 py-2">➕ Oda Kur</button>
+                <div id="roomCodeBox" class="hidden flex items-center gap-1.5 bg-slate-900/85 border border-emerald-400/45 rounded-xl px-2.5 py-1">
+                  <span class="text-[10px] font-bold text-slate-400">KOD:</span>
+                  <span id="roomCodeText" class="text-sm font-black tracking-widest text-amber-300 select-all">-----</span>
+                  <button id="copyCodeBtn" type="button" class="text-xs px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-bold" title="Kodu Kopyala">Kopyala</button>
+                  <button id="copyLinkBtn" type="button" class="text-xs px-2 py-0.5 rounded-lg bg-sky-700/80 hover:bg-sky-600 text-white font-bold" title="Davet Linki Kopyala">Link</button>
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <input id="joinCodeInput" type="text" maxlength="6" placeholder="ODA KODU" class="w-28 px-2.5 py-1.5 rounded-xl bg-slate-900/90 border border-white/20 text-center text-sm font-black uppercase tracking-widest text-white placeholder-slate-500 focus:outline-none focus:border-amber-400" />
+                <button id="joinRoomBtn" type="button" class="pill-btn bg-sky-500/25 border-sky-400/60 text-sky-200 hover:bg-sky-500/40 px-3.5 py-2">🚪 Katıl</button>
+              </div>
+            </div>
+            <div class="flex items-center justify-between mt-2 text-[11px]">
+              <span id="onlineStatus" class="font-bold text-slate-300">Oda kur veya arkadaşının kodunu girip katıl.</span>
+              <button id="leaveRoomBtn" type="button" class="hidden text-rose-300 hover:text-rose-200 font-bold underline">Odadan Çık</button>
             </div>
           </div>
 
@@ -544,6 +569,19 @@
     };
 
     let state = 'menu'; // 'menu' | 'countdown' | 'playing' | 'goal' | 'paused' | 'ended'
+    // Online P2P state (PeerJS WebRTC)
+    const net = {
+      peer: null,
+      conn: null,
+      role: null, // 'host' | 'guest' | null
+      roomCode: '',
+      connected: false,
+      syncTimer: 0,
+      inputTimer: 0,
+      lastSentInput: '',
+      guestInput: { left: false, right: false, jump: false, kick: false },
+      targetState: null
+    };
     let timeLeft = 60;
     let goldenGoal = false;
     let countdownTimer = 0;
@@ -667,9 +705,14 @@
           b.addEventListener('click', () => {
             AudioFX.unlock();
             AudioFX.tone(playerSlot === 1 ? 520 : 620, 0.08, 'triangle', 0.10, 740);
+            if (config.mode === 'online' && net.role === 'guest' && playerSlot === 1) return;
+            if (config.mode === 'online' && net.role === 'host' && playerSlot === 2) return;
             if (playerSlot === 1) config.p1CharId = ch.id;
             else config.p2CharId = ch.id;
             syncSelectionUI();
+            if (config.mode === 'online' && net.connected) {
+              sendNet({ type: 'lobby', charId: net.role === 'host' ? config.p1CharId : config.p2CharId, duration: config.duration });
+            }
           });
           return b;
         };
@@ -683,9 +726,32 @@
       const c2 = CHARACTERS.find(c => c.id === config.p2CharId);
       document.getElementById('p1StatLabel').textContent = `${c1.name} • ${c1.tag}`;
       document.getElementById('p2StatLabel').textContent = `${c2.name} • ${c2.tag}`;
-      document.getElementById('p2HeaderLabel').textContent = config.mode === 'cpu' ? 'Rakip (CPU)' : '2. Oyuncu';
+      document.getElementById('p2HeaderLabel').textContent =
+        config.mode === 'cpu' ? 'Rakip (CPU)' : (config.mode === 'online' ? '2. Oyuncu (Online)' : '2. Oyuncu');
       document.getElementById('diffGroup').style.display = config.mode === 'cpu' ? 'flex' : 'none';
+      document.getElementById('onlinePanel').classList.toggle('hidden', config.mode !== 'online');
       document.getElementById('p2ControlsHint').style.display = config.mode === '2p' ? 'inline' : 'none';
+
+      const startBtnEl = document.getElementById('startBtn');
+      if (config.mode === 'online') {
+        if (!net.connected) {
+          startBtnEl.textContent = '🌐 BAĞLANTI BEKLENİYOR';
+          startBtnEl.disabled = true;
+          startBtnEl.style.opacity = '0.55';
+        } else if (net.role === 'guest') {
+          startBtnEl.textContent = '⏳ ODA SAHİBİ BAŞLATSIN';
+          startBtnEl.disabled = true;
+          startBtnEl.style.opacity = '0.72';
+        } else {
+          startBtnEl.textContent = '⚽ MAÇI BAŞLAT!';
+          startBtnEl.disabled = false;
+          startBtnEl.style.opacity = '1';
+        }
+      } else {
+        startBtnEl.textContent = '⚽ OYNA!';
+        startBtnEl.disabled = false;
+        startBtnEl.style.opacity = '1';
+      }
 
       hudP1Img.src = c1.src;
       hudP2Img.src = c2.src;
@@ -743,7 +809,20 @@
       ballTrail = [];
     }
 
-    function startMatch() {
+    function startMatch(fromNetwork = false) {
+      if (config.mode === 'online') {
+        if (!net.connected) {
+          setOnlineStatus('Önce bir oda kur veya arkadaşının odasına katıl.', 'text-amber-300');
+          return;
+        }
+        if (net.role === 'guest' && !fromNetwork) {
+          setOnlineStatus('Maçı oda sahibi (1. Oyuncu) başlatabilir.', 'text-amber-300');
+          return;
+        }
+        if (net.role === 'host' && !fromNetwork) {
+          sendNet({ type: 'start', p1CharId: config.p1CharId, p2CharId: config.p2CharId, duration: config.duration });
+        }
+      }
       AudioFX.unlock();
       score = [0, 0];
       stats = { kicks: [0, 0], powers: [0, 0], posts: 0 };
@@ -787,6 +866,16 @@
       } else {
         titleEl.textContent = 'BERABERE!';
         badgeEl.textContent = '🤝 DOSTLUK KAZANDI';
+      }
+      const rb = document.getElementById('rematchBtn');
+      if (config.mode === 'online' && net.role === 'guest') {
+        rb.textContent = '⏳ RÖVANŞ BEKLENİYOR';
+        rb.disabled = true;
+        rb.style.opacity = '0.7';
+      } else {
+        rb.textContent = '🔥 RÖVANŞ';
+        rb.disabled = false;
+        rb.style.opacity = '1';
       }
       endOverlay.classList.remove('hidden');
     }
@@ -840,6 +929,9 @@
           jump: !!(keys['KeyW'] || (config.mode === 'cpu' && keys['ArrowUp']) || touch.jump),
           kick: !!(keys['Space'] || keys['KeyS'] || (config.mode === 'cpu' && (keys['Enter'] || keys['ArrowDown'])) || touch.kick)
         };
+      }
+      if (config.mode === 'online' && net.role === 'host') {
+        return net.guestInput;
       }
       if (config.mode === '2p') {
         return {
@@ -1684,6 +1776,49 @@
       if (state === 'paused') return;
       dt = Math.min(dt, 0.035);
 
+      // Online Guest mode: render & interpolate authoritative snapshots from Host, send local inputs
+      if (config.mode === 'online' && net.role === 'guest' && net.connected) {
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const pt = particles[i];
+          pt.vy += (pt.confetti ? 360 : 520) * dt;
+          pt.x += pt.vx * dt;
+          pt.y += pt.vy * dt;
+          pt.life -= dt;
+          if (pt.life <= 0) particles.splice(i, 1);
+        }
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+          const ft = floatingTexts[i];
+          ft.y -= 36 * dt;
+          ft.life -= dt;
+          if (ft.life <= 0) floatingTexts.splice(i, 1);
+        }
+        if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 36);
+        if (netShakeL > 0) netShakeL = Math.max(0, netShakeL - dt * 2.5);
+        if (netShakeR > 0) netShakeR = Math.max(0, netShakeR - dt * 2.5);
+        if (crowdJump > 0) crowdJump = Math.max(0, crowdJump - dt * 0.7);
+
+        if (state === 'playing' || state === 'countdown') {
+          const myInput = {
+            left: !!(keys['KeyA'] || keys['ArrowLeft'] || touch.left),
+            right: !!(keys['KeyD'] || keys['ArrowRight'] || touch.right),
+            jump: !!(keys['KeyW'] || keys['ArrowUp'] || touch.jump),
+            kick: !!(keys['Space'] || keys['KeyS'] || keys['Enter'] || keys['ArrowDown'] || touch.kick)
+          };
+          const sig = `${+myInput.left}${+myInput.right}${+myInput.jump}${+myInput.kick}`;
+          net.inputTimer -= dt;
+          if (sig !== net.lastSentInput || net.inputTimer <= 0) {
+            net.lastSentInput = sig;
+            net.inputTimer = 0.05;
+            sendNet({ type: 'input', ...myInput });
+          }
+        }
+        if (net.targetState) {
+          applyNetSnapshot(net.targetState, dt);
+        }
+        updateHUD();
+        return;
+      }
+
       if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 36);
       if (netShakeL > 0) netShakeL = Math.max(0, netShakeL - dt * 2.5);
       if (netShakeR > 0) netShakeR = Math.max(0, netShakeR - dt * 2.5);
@@ -1768,6 +1903,14 @@
         updatePowerups(dt);
         updateHUD();
       }
+
+      if (config.mode === 'online' && net.role === 'host' && net.connected && state !== 'menu' && state !== 'ended') {
+        net.syncTimer -= dt;
+        if (net.syncTimer <= 0) {
+          net.syncTimer = 0.036;
+          sendNetSnapshot();
+        }
+      }
     }
 
     function loop(ts) {
@@ -1829,12 +1972,15 @@
         document.querySelectorAll('[data-dur]').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         config.duration = btn.dataset.dur;
+        if (config.mode === 'online' && net.role === 'host' && net.connected) {
+          sendNet({ type: 'lobby', charId: config.p1CharId, duration: config.duration });
+        }
       });
     });
 
-    document.getElementById('startBtn').addEventListener('click', startMatch);
-    document.getElementById('rematchBtn').addEventListener('click', startMatch);
-    document.getElementById('restartPauseBtn').addEventListener('click', startMatch);
+    document.getElementById('startBtn').addEventListener('click', () => startMatch(false));
+    document.getElementById('rematchBtn').addEventListener('click', () => startMatch(false));
+    document.getElementById('restartPauseBtn').addEventListener('click', () => startMatch(false));
 
     function openMenu() {
       state = 'menu';
@@ -1865,8 +2011,296 @@
       document.getElementById('muteBtn').textContent = AudioFX.muted ? '🔇' : '🔊';
     });
 
+    // ========= 13. ONLINE MULTIPLAYER (PeerJS / WebRTC) =========
+    const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    function genRoomCode() {
+      let out = '';
+      for (let i = 0; i < 5; i++) out += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+      return out;
+    }
+
+    function setOnlineStatus(msg, cls = 'text-slate-300') {
+      const el = document.getElementById('onlineStatus');
+      if (!el) return;
+      el.className = `font-bold ${cls}`;
+      el.textContent = msg;
+    }
+
+    function copyTextSafe(text, okMsg) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => setOnlineStatus(okMsg, 'text-emerald-300')).catch(() => fallbackCopy(text, okMsg));
+      } else {
+        fallbackCopy(text, okMsg);
+      }
+    }
+    function fallbackCopy(text, okMsg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); setOnlineStatus(okMsg, 'text-emerald-300'); }
+      catch (_) { setOnlineStatus('Kod: ' + text, 'text-amber-300'); }
+      document.body.removeChild(ta);
+    }
+
+    function sendNet(payload) {
+      if (net.conn && net.conn.open) {
+        try { net.conn.send(payload); } catch (_) {}
+      }
+    }
+
+    function packPlayer(p) {
+      return [
+        Math.round(p.x * 10) / 10,
+        Math.round(p.y * 10) / 10,
+        Math.round(p.vx),
+        Math.round(p.vy),
+        Math.round(p.radius * 10) / 10,
+        Math.round(p.squash * 100) / 100,
+        Math.round(p.kickAnim * 100) / 100,
+        Math.round(p.armPhase * 100) / 100,
+        Math.round(p.buffSpeed * 10) / 10,
+        Math.round(p.buffFire * 10) / 10,
+        Math.round(p.buffGiant * 10) / 10,
+        Math.round(p.frozen * 10) / 10,
+        p.grounded ? 1 : 0
+      ];
+    }
+
+    function sendNetSnapshot() {
+      sendNet({
+        type: 'state',
+        st: state,
+        t: Math.round(timeLeft * 10) / 10,
+        gg: goldenGoal ? 1 : 0,
+        cd: Math.round(countdownTimer * 10) / 10,
+        sc: score,
+        ls: lastScorer,
+        gb: goalBannerText,
+        bb: Math.round(bigBallTimer * 10) / 10,
+        sk: stats.kicks,
+        sp: stats.powers,
+        po: stats.posts,
+        p1: packPlayer(p1),
+        p2: packPlayer(p2),
+        b: [Math.round(ball.x * 10) / 10, Math.round(ball.y * 10) / 10, Math.round(ball.vx), Math.round(ball.vy), Math.round(ball.r * 10) / 10, Math.round(ball.angle * 100) / 100, Math.round(ball.fireTimer * 10) / 10],
+        pu: powerups.map(u => [u.id, Math.round(u.x), Math.round(u.y), Math.round(u.bob * 10) / 10])
+      });
+    }
+
+    function unpackPlayer(p, arr, alpha) {
+      if (!arr) return;
+      p.x += (arr[0] - p.x) * alpha;
+      p.y += (arr[1] - p.y) * alpha;
+      p.vx = arr[2];
+      p.vy = arr[3];
+      p.radius = arr[4];
+      p.squash = arr[5];
+      p.kickAnim = arr[6];
+      p.armPhase = arr[7];
+      p.buffSpeed = arr[8];
+      p.buffFire = arr[9];
+      p.buffGiant = arr[10];
+      p.frozen = arr[11];
+      p.grounded = arr[12] === 1;
+    }
+
+    function applyNetSnapshot(snap, dt) {
+      const prevState = state;
+      const alpha = Math.min(1, dt * 18);
+      if (snap.st === 'goal' && prevState !== 'goal') {
+        crowdJump = 1.0;
+        screenShake = 14;
+        if (snap.ls === 0) netShakeR = 1.2; else netShakeL = 1.2;
+        AudioFX.goal();
+        spawnConfetti();
+      }
+      if (snap.st === 'ended' && prevState !== 'ended') {
+        score = snap.sc;
+        stats = { kicks: snap.sk, powers: snap.sp, posts: snap.po };
+        finishMatch();
+        return;
+      }
+      if (snap.st === 'playing' && prevState === 'countdown') {
+        AudioFX.whistle(false);
+        spawnText('BAŞLA!', W / 2, 180, '#fde047', 42);
+      }
+      state = snap.st;
+      timeLeft = snap.t;
+      goldenGoal = snap.gg === 1;
+      countdownTimer = snap.cd;
+      score = snap.sc;
+      lastScorer = snap.ls;
+      goalBannerText = snap.gb;
+      bigBallTimer = snap.bb;
+      stats = { kicks: snap.sk, powers: snap.sp, posts: snap.po };
+
+      unpackPlayer(p1, snap.p1, alpha);
+      unpackPlayer(p2, snap.p2, alpha);
+      if (snap.b) {
+        ball.x += (snap.b[0] - ball.x) * alpha;
+        ball.y += (snap.b[1] - ball.y) * alpha;
+        ball.vx = snap.b[2];
+        ball.vy = snap.b[3];
+        ball.r = snap.b[4];
+        ball.angle = snap.b[5];
+        ball.fireTimer = snap.b[6];
+      }
+      if (Array.isArray(snap.pu)) {
+        powerups = snap.pu.map(u => {
+          const def = POWER_TYPES.find(pt => pt.id === u[0]) || POWER_TYPES[0];
+          return { ...def, x: u[1], y: u[2], bob: u[3], life: 9 };
+        });
+      }
+    }
+
+    function leaveRoom(msg = 'Oda kapatıldı.') {
+      if (net.conn) { try { net.conn.close(); } catch (_) {} net.conn = null; }
+      if (net.peer) { try { net.peer.destroy(); } catch (_) {} net.peer = null; }
+      net.role = null;
+      net.roomCode = '';
+      net.connected = false;
+      net.targetState = null;
+      net.guestInput = { left: false, right: false, jump: false, kick: false };
+      document.getElementById('roomCodeBox').classList.add('hidden');
+      document.getElementById('leaveRoomBtn').classList.add('hidden');
+      setOnlineStatus(msg, 'text-slate-300');
+      syncSelectionUI();
+    }
+
+    function attachConnHandlers(conn) {
+      net.conn = conn;
+      conn.on('open', () => {
+        net.connected = true;
+        document.getElementById('leaveRoomBtn').classList.remove('hidden');
+        if (net.role === 'host') {
+          setOnlineStatus('Arkadaşın bağlandı! ✓ Maçı başlatabilirsin.', 'text-emerald-300');
+          sendNet({ type: 'lobby', charId: config.p1CharId, duration: config.duration });
+        } else {
+          setOnlineStatus('Odaya bağlandın! ✓ Oda sahibinin başlatması bekleniyor.', 'text-emerald-300');
+          sendNet({ type: 'lobby', charId: config.p2CharId, duration: config.duration });
+        }
+        syncSelectionUI();
+      });
+      conn.on('data', (data) => {
+        if (!data || typeof data !== 'object') return;
+        if (data.type === 'lobby') {
+          if (net.role === 'host') {
+            config.p2CharId = data.charId;
+          } else {
+            config.p1CharId = data.charId;
+            if (data.duration) {
+              config.duration = data.duration;
+              document.querySelectorAll('[data-dur]').forEach(b => b.classList.toggle('active', b.dataset.dur === config.duration));
+            }
+          }
+          syncSelectionUI();
+        } else if (data.type === 'start' && net.role === 'guest') {
+          config.p1CharId = data.p1CharId;
+          config.p2CharId = data.p2CharId;
+          config.duration = data.duration;
+          syncSelectionUI();
+          startMatch(true);
+        } else if (data.type === 'input' && net.role === 'host') {
+          net.guestInput = { left: !!data.left, right: !!data.right, jump: !!data.jump, kick: !!data.kick };
+        } else if (data.type === 'state' && net.role === 'guest') {
+          net.targetState = data;
+        }
+      });
+      conn.on('close', () => {
+        leaveRoom('Arkadaşın bağlantıyı kapattı.');
+        if (state !== 'menu') openMenu();
+      });
+      conn.on('error', () => {
+        setOnlineStatus('Bağlantı hatası oluştu. Tekrar deneyebilirsin.', 'text-rose-300');
+      });
+    }
+
+    function createPeerInstance(id) {
+      if (typeof Peer === 'undefined') {
+        setOnlineStatus('Online kütüphanesi yüklenemedi. Dosyayı Netlify Drop / GitHub Pages üzerinden aç.', 'text-rose-300');
+        return null;
+      }
+      return new Peer(id, {
+        config: {
+          iceServers: [
+            { urls: 'stun:stun.l.google.com:19302' },
+            { urls: 'stun:stun1.l.google.com:19302' }
+          ]
+        }
+      });
+    }
+
+    document.getElementById('createRoomBtn').addEventListener('click', () => {
+      AudioFX.unlock();
+      leaveRoom('Oda oluşturuluyor...');
+      const code = genRoomCode();
+      const peer = createPeerInstance(`kkt-${code}`);
+      if (!peer) return;
+      net.peer = peer;
+      net.role = 'host';
+      net.roomCode = code;
+      document.getElementById('roomCodeText').textContent = code;
+      document.getElementById('roomCodeBox').classList.remove('hidden');
+      document.getElementById('leaveRoomBtn').classList.remove('hidden');
+      peer.on('open', () => {
+        setOnlineStatus(`Oda hazır! Kodu arkadaşına gönder: ${code}`, 'text-amber-300');
+      });
+      peer.on('connection', (conn) => {
+        if (net.conn && net.conn.open) { conn.close(); return; }
+        attachConnHandlers(conn);
+      });
+      peer.on('error', (err) => {
+        setOnlineStatus(`Bağlantı hatası (${err.type || 'ağ'}). Dosyayı HTTPS bir sitede açıp dene.`, 'text-rose-300');
+      });
+    });
+
+    document.getElementById('joinRoomBtn').addEventListener('click', () => {
+      AudioFX.unlock();
+      const raw = (document.getElementById('joinCodeInput').value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (raw.length < 4) {
+        setOnlineStatus('Lütfen geçerli bir oda kodu gir.', 'text-amber-300');
+        return;
+      }
+      leaveRoom('Odaya bağlanılıyor...');
+      const peer = createPeerInstance();
+      if (!peer) return;
+      net.peer = peer;
+      net.role = 'guest';
+      net.roomCode = raw;
+      document.getElementById('leaveRoomBtn').classList.remove('hidden');
+      peer.on('open', () => {
+        const conn = peer.connect(`kkt-${raw}`, { reliable: false });
+        attachConnHandlers(conn);
+      });
+      peer.on('error', (err) => {
+        setOnlineStatus(err.type === 'peer-unavailable' ? 'Bu kodla açık bir oda bulunamadı.' : `Bağlantı hatası (${err.type || 'ağ'}).`, 'text-rose-300');
+      });
+    });
+
+    document.getElementById('copyCodeBtn').addEventListener('click', () => {
+      if (net.roomCode) copyTextSafe(net.roomCode, `Kod kopyalandı: ${net.roomCode}`);
+    });
+    document.getElementById('copyLinkBtn').addEventListener('click', () => {
+      if (!net.roomCode) return;
+      const base = window.location.href.split('?')[0].split('#')[0];
+      copyTextSafe(`${base}?oda=${net.roomCode}`, 'Davet linki kopyalandı! Arkadaşına gönder.');
+    });
+    document.getElementById('leaveRoomBtn').addEventListener('click', () => leaveRoom('Odadan çıkıldı.'));
+
     // Init
     window.addEventListener('load', () => {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const oda = params.get('oda');
+        if (oda) {
+          config.mode = 'online';
+          document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === 'online'));
+          document.getElementById('joinCodeInput').value = oda.toUpperCase().slice(0, 6);
+        }
+      } catch (_) {}
       syncSelectionUI();
       resizeCanvas();
       updateHUD();
