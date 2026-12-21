@@ -51,8 +51,7 @@
       gap: 8px;
       padding: 6px 12px;
       border-radius: 18px;
-      background: rgba(10, 20, 34, 0.78);
-      backdrop-filter: blur(10px);
+      background: rgba(10, 20, 34, 0.90);
       border: 1px solid rgba(255, 255, 255, 0.14);
       box-shadow: 0 10px 26px rgba(0,0,0,0.4);
       max-width: calc(100% - 16px);
@@ -215,8 +214,7 @@
       width: 58px; height: 58px;
       border-radius: 9999px;
       border: 2px solid rgba(255,255,255,0.28);
-      background: rgba(15, 23, 42, 0.56);
-      backdrop-filter: blur(6px);
+      background: rgba(15, 23, 42, 0.72);
       color: #f8fafc;
       font-size: 1.35rem;
       font-weight: 900;
@@ -580,7 +578,11 @@
       inputTimer: 0,
       lastSentInput: '',
       guestInput: { left: false, right: false, jump: false, kick: false },
-      targetState: null
+      targetState: null,
+      seq: 0,
+      lastRecvSeq: -1,
+      snapAge: 0,
+      pendingSnap: false
     };
     let timeLeft = 60;
     let goldenGoal = false;
@@ -765,32 +767,30 @@
       buildCharacterGrids();
     }
 
+    const hudCache = { s1: '', s2: '', t: '', g: false, b1: '', b2: '' };
     function updateHUD() {
-      scoreP1El.textContent = String(score[0]);
-      scoreP2El.textContent = String(score[1]);
-      if (config.duration === 'goals5') {
-        timerEl.textContent = '5 GOL';
-        timerEl.classList.remove('golden');
-      } else if (goldenGoal) {
-        timerEl.textContent = 'ALTIN GOL';
-        timerEl.classList.add('golden');
-      } else {
-        timerEl.textContent = String(Math.max(0, Math.ceil(timeLeft)));
-        timerEl.classList.toggle('golden', timeLeft <= 10 && state === 'playing');
-      }
-      const b1 = [];
-      if (p1.buffSpeed > 0) b1.push('⚡');
-      if (p1.buffFire > 0) b1.push('🔥');
-      if (p1.buffGiant > 0) b1.push('👑');
-      if (p1.frozen > 0) b1.push('🧊');
-      hudP1Buff.textContent = b1.join(' ');
+      const s1 = String(score[0]);
+      const s2 = String(score[1]);
+      if (hudCache.s1 !== s1) { hudCache.s1 = s1; scoreP1El.textContent = s1; }
+      if (hudCache.s2 !== s2) { hudCache.s2 = s2; scoreP2El.textContent = s2; }
 
-      const b2 = [];
-      if (p2.buffSpeed > 0) b2.push('⚡');
-      if (p2.buffFire > 0) b2.push('🔥');
-      if (p2.buffGiant > 0) b2.push('👑');
-      if (p2.frozen > 0) b2.push('🧊');
-      hudP2Buff.textContent = b2.join(' ');
+      let tStr = '', gFlag = false;
+      if (config.duration === 'goals5') {
+        tStr = '5 GOL';
+      } else if (goldenGoal) {
+        tStr = 'ALTIN GOL';
+        gFlag = true;
+      } else {
+        tStr = String(Math.max(0, Math.ceil(timeLeft)));
+        gFlag = timeLeft <= 10 && state === 'playing';
+      }
+      if (hudCache.t !== tStr) { hudCache.t = tStr; timerEl.textContent = tStr; }
+      if (hudCache.g !== gFlag) { hudCache.g = gFlag; timerEl.classList.toggle('golden', gFlag); }
+
+      const b1 = `${p1.buffSpeed>0?'⚡':''}${p1.buffFire>0?'🔥':''}${p1.buffGiant>0?'👑':''}${p1.frozen>0?'🧊':''}`;
+      const b2 = `${p2.buffSpeed>0?'⚡':''}${p2.buffFire>0?'🔥':''}${p2.buffGiant>0?'👑':''}${p2.frozen>0?'🧊':''}`;
+      if (hudCache.b1 !== b1) { hudCache.b1 = b1; hudP1Buff.textContent = b1; }
+      if (hudCache.b2 !== b2) { hudCache.b2 = b2; hudP2Buff.textContent = b2; }
     }
 
     // ========= 6. MATCH LIFECYCLE =========
@@ -824,6 +824,10 @@
         }
       }
       AudioFX.unlock();
+      net.seq = 0;
+      net.lastRecvSeq = -1;
+      net.pendingSnap = false;
+      net.snapAge = 0;
       score = [0, 0];
       stats = { kicks: [0, 0], powers: [0, 0], posts: 0 };
       goldenGoal = false;
@@ -1327,99 +1331,102 @@
     }
 
     // ========= 10. RENDERING =========
-    function drawBackground() {
-      // Stadium night sky gradient
-      const sky = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
+    let bgCache = null;
+    let crowdCache = null;
+    function buildStaticCaches() {
+      // Static stadium sky + stands + ad board + striped pitch
+      bgCache = document.createElement('canvas');
+      bgCache.width = W; bgCache.height = H;
+      const bctx = bgCache.getContext('2d');
+
+      const sky = bctx.createLinearGradient(0, 0, 0, GROUND_Y);
       sky.addColorStop(0, '#071426');
       sky.addColorStop(0.55, '#0f2b48');
       sky.addColorStop(1, '#184461');
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, W, GROUND_Y);
+      bctx.fillStyle = sky;
+      bctx.fillRect(0, 0, W, GROUND_Y);
 
-      // Floodlight beams
-      const beams = [170, W - 170];
-      beams.forEach(bx => {
-        const g = ctx.createRadialGradient(bx, 30, 10, bx, 180, 420);
+      [170, W - 170].forEach(bx => {
+        const g = bctx.createRadialGradient(bx, 30, 10, bx, 180, 420);
         g.addColorStop(0, 'rgba(255, 250, 210, 0.32)');
         g.addColorStop(0.35, 'rgba(186, 230, 253, 0.08)');
         g.addColorStop(1, 'rgba(255, 255, 255, 0)');
-        ctx.fillStyle = g;
-        ctx.fillRect(0, 0, W, GROUND_Y);
-
-        // Lamp pole head
-        ctx.fillStyle = '#e2e8f0';
-        ctx.fillRect(bx - 42, 16, 84, 14);
-        ctx.fillStyle = '#fef9c3';
+        bctx.fillStyle = g;
+        bctx.fillRect(0, 0, W, GROUND_Y);
+        bctx.fillStyle = '#e2e8f0';
+        bctx.fillRect(bx - 42, 16, 84, 14);
+        bctx.fillStyle = '#fef9c3';
         for (let k = -30; k <= 30; k += 20) {
-          ctx.beginPath();
-          ctx.arc(bx + k, 23, 5, 0, Math.PI * 2);
-          ctx.fill();
+          bctx.beginPath();
+          bctx.arc(bx + k, 23, 5, 0, Math.PI * 2);
+          bctx.fill();
         }
       });
 
-      // Stadium stands tiers
-      ctx.fillStyle = '#0d1f35';
-      ctx.fillRect(0, 240, W, GROUND_Y - 240);
-      ctx.fillStyle = '#132944';
-      ctx.fillRect(0, 290, W, 12);
-      ctx.fillRect(0, 340, W, 12);
-      ctx.fillRect(0, 390, W, 12);
+      bctx.fillStyle = '#0d1f35';
+      bctx.fillRect(0, 240, W, GROUND_Y - 240);
+      bctx.fillStyle = '#132944';
+      bctx.fillRect(0, 290, W, 12);
+      bctx.fillRect(0, 340, W, 12);
+      bctx.fillRect(0, 390, W, 12);
 
-      // Cheering crowd silhouettes
-      const tNow = performance.now() / 1000;
+      // Crowd cached onto its own transparent strip so we just translate it cleanly on goal bounce!
+      crowdCache = document.createElement('canvas');
+      crowdCache.width = W; crowdCache.height = 240;
+      const cctx = crowdCache.getContext('2d');
       crowd.forEach(c => {
-        const bounce = crowdJump > 0
-          ? Math.abs(Math.sin(tNow * 14 + c.phase)) * 18 * crowdJump
-          : Math.abs(Math.sin(tNow * 2.2 + c.phase)) * 2.5;
-        ctx.fillStyle = c.color;
-        ctx.globalAlpha = 0.72;
-        ctx.beginPath();
-        ctx.arc(c.x, c.baseY - bounce, c.r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.beginPath();
-        ctx.roundRect(c.x - c.r * 0.9, c.baseY + c.r * 0.6 - bounce, c.r * 1.8, 22, 6);
-        ctx.fill();
+        const ly = c.baseY - 250;
+        cctx.fillStyle = c.color;
+        cctx.globalAlpha = 0.72;
+        cctx.beginPath();
+        cctx.arc(c.x, ly, c.r, 0, Math.PI * 2);
+        cctx.fill();
+        cctx.fillRect(c.x - c.r * 0.85, ly + c.r * 0.65, c.r * 1.7, 22);
       });
-      ctx.globalAlpha = 1;
+      cctx.globalAlpha = 1;
 
-      // Pitch advertising board
-      const adGrad = ctx.createLinearGradient(0, GROUND_Y - 56, 0, GROUND_Y);
+      const adGrad = bctx.createLinearGradient(0, GROUND_Y - 56, 0, GROUND_Y);
       adGrad.addColorStop(0, '#0f172a');
       adGrad.addColorStop(1, '#1e293b');
-      ctx.fillStyle = adGrad;
-      ctx.fillRect(0, GROUND_Y - 56, W, 56);
-      ctx.fillStyle = 'rgba(250, 204, 21, 0.25)';
-      ctx.fillRect(0, GROUND_Y - 56, W, 3);
-      ctx.font = '900 18px Inter, sans-serif';
-      ctx.fillStyle = 'rgba(248, 250, 252, 0.35)';
-      ctx.textAlign = 'center';
-      ctx.fillText('KASLI KAFA TOPU   •   STADYUM ARENASI   •   SÜPER LİG   •   GOL ŞOV', W / 2, GROUND_Y - 22);
+      bctx.fillStyle = adGrad;
+      bctx.fillRect(0, GROUND_Y - 56, W, 56);
+      bctx.fillStyle = 'rgba(250, 204, 21, 0.25)';
+      bctx.fillRect(0, GROUND_Y - 56, W, 3);
+      bctx.font = '900 18px Inter, sans-serif';
+      bctx.fillStyle = 'rgba(248, 250, 252, 0.35)';
+      bctx.textAlign = 'center';
+      bctx.fillText('KASLI KAFA TOPU   •   STADYUM ARENASI   •   SÜPER LİG   •   GOL ŞOV', W / 2, GROUND_Y - 22);
 
-      // Striped grass pitch
       const stripes = 12;
       const sw = W / stripes;
       for (let i = 0; i < stripes; i++) {
-        ctx.fillStyle = i % 2 === 0 ? '#1f8a3c' : '#187532';
-        ctx.fillRect(i * sw, GROUND_Y, sw + 1, H - GROUND_Y);
+        bctx.fillStyle = i % 2 === 0 ? '#1f8a3c' : '#187532';
+        bctx.fillRect(i * sw, GROUND_Y, sw + 1, H - GROUND_Y);
       }
-      // Pitch highlight lip
-      ctx.fillStyle = '#4ade80';
-      ctx.fillRect(0, GROUND_Y - 2, W, 5);
+      bctx.fillStyle = '#4ade80';
+      bctx.fillRect(0, GROUND_Y - 2, W, 5);
 
-      // Pitch lines
-      ctx.strokeStyle = 'rgba(255,255,255,0.68)';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(0, GROUND_Y + 4);
-      ctx.lineTo(W, GROUND_Y + 4);
-      ctx.moveTo(W / 2, GROUND_Y + 4);
-      ctx.lineTo(W / 2, H);
-      ctx.stroke();
+      bctx.strokeStyle = 'rgba(255,255,255,0.68)';
+      bctx.lineWidth = 4;
+      bctx.beginPath();
+      bctx.moveTo(0, GROUND_Y + 4);
+      bctx.lineTo(W, GROUND_Y + 4);
+      bctx.moveTo(W / 2, GROUND_Y + 4);
+      bctx.lineTo(W / 2, H);
+      bctx.stroke();
+      bctx.beginPath();
+      bctx.ellipse(W / 2, GROUND_Y + 12, 95, 22, 0, 0, Math.PI * 2);
+      bctx.stroke();
+    }
 
-      // Center circle arc
-      ctx.beginPath();
-      ctx.ellipse(W / 2, GROUND_Y + 12, 95, 22, 0, 0, Math.PI * 2);
-      ctx.stroke();
+    function drawBackground() {
+      if (!bgCache) buildStaticCaches();
+      ctx.drawImage(bgCache, 0, 0);
+      const tNow = performance.now() / 1000;
+      const jumpOff = crowdJump > 0
+        ? Math.abs(Math.sin(tNow * 14)) * 16 * crowdJump
+        : Math.abs(Math.sin(tNow * 2.1)) * 2.0;
+      ctx.drawImage(crowdCache, 0, 250 - jumpOff);
     }
 
     function drawGoal(side) {
@@ -1812,8 +1819,42 @@
             sendNet({ type: 'input', ...myInput });
           }
         }
-        if (net.targetState) {
-          applyNetSnapshot(net.targetState, dt);
+        // Extrapolate locally between snapshots so movement & ball stay 60fps butter-smooth!
+        if (state === 'playing' || state === 'goal') {
+          net.snapAge += dt;
+          if (net.snapAge < 0.25) {
+            [p1, p2].forEach(p => {
+              p.x += p.vx * dt;
+              p.y += p.vy * dt;
+              const footOff = p.radius + 18;
+              if (p.y + footOff > GROUND_Y) { p.y = GROUND_Y - footOff; p.vy = 0; p.grounded = true; }
+              const minX = GOAL_W + p.radius * 0.65;
+              const maxX = W - GOAL_W - p.radius * 0.65;
+              p.x = Math.max(minX, Math.min(maxX, p.x));
+              p.armPhase += dt * (Math.abs(p.vx) > 25 ? Math.abs(p.vx) / 36 : 2.2);
+              p.kickAnim = Math.max(0, p.kickAnim - dt * 5.2);
+            });
+            ball.vy += BALL_GRAVITY * dt;
+            ball.x += ball.vx * dt;
+            ball.y += ball.vy * dt;
+            ball.angle += ball.omega * dt;
+            if (ball.y + ball.r > GROUND_Y) {
+              ball.y = GROUND_Y - ball.r;
+              ball.vy = -Math.abs(ball.vy) * 0.72;
+              ball.vx *= 0.90;
+            }
+            if (ball.y - ball.r < 12) { ball.y = 12 + ball.r; ball.vy = Math.abs(ball.vy) * 0.7; }
+            if (Math.hypot(ball.vx, ball.vy) > 420 || ball.fireTimer > 0) {
+              ballTrail.push({ x: ball.x, y: ball.y, r: ball.r * 0.72, fire: ball.fireTimer > 0, alpha: 0.72 });
+              if (ballTrail.length > 10) ballTrail.shift();
+            }
+            ballTrail.forEach(t => t.alpha -= dt * 4.5);
+            ballTrail = ballTrail.filter(t => t.alpha > 0);
+          }
+        }
+        if (net.targetState && net.pendingSnap) {
+          applyNetSnapshot(net.targetState);
+          net.pendingSnap = false;
         }
         updateHUD();
         return;
@@ -1907,7 +1948,7 @@
       if (config.mode === 'online' && net.role === 'host' && net.connected && state !== 'menu' && state !== 'ended') {
         net.syncTimer -= dt;
         if (net.syncTimer <= 0) {
-          net.syncTimer = 0.036;
+          net.syncTimer = 0.032;
           sendNetSnapshot();
         }
       }
@@ -2070,30 +2111,34 @@
     }
 
     function sendNetSnapshot() {
+      net.seq++;
       sendNet({
         type: 'state',
+        q: net.seq,
         st: state,
         t: Math.round(timeLeft * 10) / 10,
         gg: goldenGoal ? 1 : 0,
         cd: Math.round(countdownTimer * 10) / 10,
         sc: score,
         ls: lastScorer,
-        gb: goalBannerText,
+        gb: state === 'goal' ? goalBannerText : '',
         bb: Math.round(bigBallTimer * 10) / 10,
         sk: stats.kicks,
         sp: stats.powers,
         po: stats.posts,
         p1: packPlayer(p1),
         p2: packPlayer(p2),
-        b: [Math.round(ball.x * 10) / 10, Math.round(ball.y * 10) / 10, Math.round(ball.vx), Math.round(ball.vy), Math.round(ball.r * 10) / 10, Math.round(ball.angle * 100) / 100, Math.round(ball.fireTimer * 10) / 10],
-        pu: powerups.map(u => [u.id, Math.round(u.x), Math.round(u.y), Math.round(u.bob * 10) / 10])
+        b: [Math.round(ball.x), Math.round(ball.y), Math.round(ball.vx), Math.round(ball.vy), Math.round(ball.r), Math.round(ball.angle * 100) / 100, Math.round(ball.fireTimer * 10) / 10, Math.round(ball.omega * 10) / 10],
+        pu: powerups.length ? powerups.map(u => [u.id, Math.round(u.x), Math.round(u.y), Math.round(u.bob * 10) / 10]) : 0
       });
     }
 
-    function unpackPlayer(p, arr, alpha) {
+    function unpackPlayer(p, arr, snapNow) {
       if (!arr) return;
-      p.x += (arr[0] - p.x) * alpha;
-      p.y += (arr[1] - p.y) * alpha;
+      const d = Math.hypot(arr[0] - p.x, arr[1] - p.y);
+      const blend = (snapNow || d > 150) ? 1.0 : 0.42;
+      p.x += (arr[0] - p.x) * blend;
+      p.y += (arr[1] - p.y) * blend;
       p.vx = arr[2];
       p.vy = arr[3];
       p.radius = arr[4];
@@ -2107,9 +2152,9 @@
       p.grounded = arr[12] === 1;
     }
 
-    function applyNetSnapshot(snap, dt) {
+    function applyNetSnapshot(snap) {
       const prevState = state;
-      const alpha = Math.min(1, dt * 18);
+      const snapNow = (snap.st === 'countdown' && prevState !== 'countdown');
       if (snap.st === 'goal' && prevState !== 'goal') {
         crowdJump = 1.0;
         screenShake = 14;
@@ -2133,26 +2178,31 @@
       countdownTimer = snap.cd;
       score = snap.sc;
       lastScorer = snap.ls;
-      goalBannerText = snap.gb;
+      if (snap.gb) goalBannerText = snap.gb;
       bigBallTimer = snap.bb;
       stats = { kicks: snap.sk, powers: snap.sp, posts: snap.po };
 
-      unpackPlayer(p1, snap.p1, alpha);
-      unpackPlayer(p2, snap.p2, alpha);
+      unpackPlayer(p1, snap.p1, snapNow);
+      unpackPlayer(p2, snap.p2, snapNow);
       if (snap.b) {
-        ball.x += (snap.b[0] - ball.x) * alpha;
-        ball.y += (snap.b[1] - ball.y) * alpha;
+        const bd = Math.hypot(snap.b[0] - ball.x, snap.b[1] - ball.y);
+        const bBlend = (snapNow || bd > 190) ? 1.0 : 0.48;
+        ball.x += (snap.b[0] - ball.x) * bBlend;
+        ball.y += (snap.b[1] - ball.y) * bBlend;
         ball.vx = snap.b[2];
         ball.vy = snap.b[3];
         ball.r = snap.b[4];
         ball.angle = snap.b[5];
         ball.fireTimer = snap.b[6];
+        ball.omega = snap.b[7] || 0;
       }
       if (Array.isArray(snap.pu)) {
         powerups = snap.pu.map(u => {
           const def = POWER_TYPES.find(pt => pt.id === u[0]) || POWER_TYPES[0];
           return { ...def, x: u[1], y: u[2], bob: u[3], life: 9 };
         });
+      } else {
+        powerups = [];
       }
     }
 
@@ -2163,6 +2213,10 @@
       net.roomCode = '';
       net.connected = false;
       net.targetState = null;
+      net.seq = 0;
+      net.lastRecvSeq = -1;
+      net.pendingSnap = false;
+      net.snapAge = 0;
       net.guestInput = { left: false, right: false, jump: false, kick: false };
       document.getElementById('roomCodeBox').classList.add('hidden');
       document.getElementById('leaveRoomBtn').classList.add('hidden');
@@ -2206,7 +2260,11 @@
         } else if (data.type === 'input' && net.role === 'host') {
           net.guestInput = { left: !!data.left, right: !!data.right, jump: !!data.jump, kick: !!data.kick };
         } else if (data.type === 'state' && net.role === 'guest') {
+          if (typeof data.q === 'number' && data.q <= net.lastRecvSeq) return;
+          net.lastRecvSeq = data.q || 0;
           net.targetState = data;
+          net.pendingSnap = true;
+          net.snapAge = 0;
         }
       });
       conn.on('close', () => {
