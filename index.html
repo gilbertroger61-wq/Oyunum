@@ -584,8 +584,15 @@
 
           <div id="announcerSlots" class="flex flex-col gap-2 mb-3"></div>
 
+          <div class="flex flex-wrap items-center justify-center gap-2 mb-2.5">
+            <button id="exportClipsBtn" type="button" class="pill-btn border-sky-400/50 text-sky-200 hover:bg-sky-500/20 text-xs px-3 py-1.5">📥 Ses Paketini İndir (.json)</button>
+            <label class="pill-btn border-emerald-400/50 text-emerald-200 hover:bg-emerald-500/20 text-xs px-3 py-1.5 cursor-pointer">
+              📤 Paket Yükle
+              <input id="importClipsInput" type="file" accept=".json,application/json" class="hidden" />
+            </label>
+          </div>
           <div class="text-[11px] text-slate-400 bg-slate-900/50 border border-white/10 rounded-xl px-3 py-2 text-center">
-            Seslerin tarayıcında saklanır (cihazından dışarı çıkmaz). Her kaydı istediğin zaman silip yeniden çekebilirsin.
+            Varsayılan sesler herkeste otomatik çalar; isteyen yukarıdaki kutucuktan kapatabilir. Kendi seslerini kaydedip <b>İndir</b> diyerek herkesle paylaşabilirsin.
           </div>
         </div>
       </div>
@@ -2830,8 +2837,12 @@
 
       load() {
         try {
+          this.clips = { ...(window.DEFAULT_ANNOUNCER_CLIPS || {}) };
           const raw = localStorage.getItem(this.storageKey);
-          if (raw) this.clips = JSON.parse(raw) || {};
+          if (raw) {
+            const saved = JSON.parse(raw) || {};
+            this.clips = { ...this.clips, ...saved };
+          }
           const en = localStorage.getItem(this.storageKey + '_en');
           if (en !== null) this.enabled = en === '1';
         } catch (_) {}
@@ -3033,6 +3044,63 @@
       Announcer.enabled = !!e.target.checked;
       Announcer.save();
     });
+    document.getElementById('exportClipsBtn').addEventListener('click', () => {
+      const keys = Object.keys(Announcer.clips || {});
+      if (keys.length === 0) {
+        setAnnouncerStatus('İndirmek için önce en az 1 ses kaydet.', 'text-amber-300');
+        return;
+      }
+      try {
+        const blob = new Blob([JSON.stringify(Announcer.clips)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'spiker_sesleri.json';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setAnnouncerStatus(`İndirildi (${keys.length} ses) ✓`, 'text-emerald-300');
+      } catch (_) {
+        setAnnouncerStatus('Dosya indirilemedi.', 'text-rose-300');
+      }
+    });
+
+    document.getElementById('importClipsInput').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(String(reader.result || '{}'));
+          let loaded = 0;
+          if (data && typeof data === 'object') {
+            for (const s of ANNOUNCER_SLOTS) {
+              if (typeof data[s.id] === 'string' && data[s.id].startsWith('data:audio')) {
+                Announcer.clips[s.id] = data[s.id];
+                loaded++;
+              }
+            }
+          }
+          if (loaded > 0) {
+            Announcer.save();
+            Announcer.syncToGuest();
+            renderAnnouncerSlots();
+            setAnnouncerStatus(`Paket yüklendi (${loaded} ses) ✓`, 'text-emerald-300');
+          } else {
+            setAnnouncerStatus('Geçerli ses kaydı bulunamadı.', 'text-amber-300');
+          }
+        } catch (_) {
+          setAnnouncerStatus('Dosya okunamadı.', 'text-rose-300');
+        }
+        e.target.value = '';
+      };
+      reader.readAsText(file);
+    });
+
+    // Global default voice pack slot (can be embedded permanently inside HTML!)
+    window.DEFAULT_ANNOUNCER_CLIPS = window.DEFAULT_ANNOUNCER_CLIPS || {};
+
     Announcer.load();
 
     // Init
