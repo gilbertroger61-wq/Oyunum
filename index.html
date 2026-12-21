@@ -178,6 +178,12 @@
       color: #052e16;
       box-shadow: 0 0 14px rgba(34,197,94,0.4);
     }
+    .pill-btn[data-diff="impossible"].active {
+      background: linear-gradient(135deg, #ef4444, #991b1b);
+      border-color: #fca5a5;
+      color: #fef2f2;
+      box-shadow: 0 0 16px rgba(239,68,68,0.65);
+    }
     .play-cta {
       background: linear-gradient(135deg, #facc15 0%, #f97316 100%);
       color: #1c1917;
@@ -238,6 +244,101 @@
       .touch-controls.auto-hide { opacity: 0.42; transition: opacity 0.2s; }
       .touch-controls.auto-hide:hover { opacity: 1; }
     }
+    .chat-badge {
+      position: absolute;
+      top: -4px; right: -4px;
+      min-width: 16px; height: 16px;
+      padding: 0 4px;
+      border-radius: 9999px;
+      background: #ef4444;
+      color: #fff;
+      font-size: 9px;
+      font-weight: 900;
+      display: flex; align-items: center; justify-content: center;
+      border: 1.5px solid #0b1623;
+    }
+    .chat-badge.hidden { display: none; }
+    .chat-drawer {
+      position: absolute;
+      top: 58px;
+      right: 12px;
+      z-index: 40;
+      width: 280px;
+      max-width: calc(100% - 24px);
+      max-height: 280px;
+      display: flex;
+      flex-direction: column;
+      border-radius: 16px;
+      background: rgba(10, 20, 34, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 16px 40px rgba(0,0,0,0.55);
+      overflow: hidden;
+    }
+    .chat-drawer.hidden { display: none; }
+    .chat-msgs {
+      flex: 1;
+      min-height: 92px;
+      max-height: 155px;
+      overflow-y: auto;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 12px;
+      line-height: 1.3;
+    }
+    .chat-line {
+      padding: 4px 8px;
+      border-radius: 10px;
+      background: rgba(30, 41, 59, 0.78);
+      word-break: break-word;
+      max-width: 92%;
+      align-self: flex-start;
+    }
+    .chat-line.me {
+      background: rgba(14, 116, 144, 0.55);
+      align-self: flex-end;
+    }
+    .chat-line.sys {
+      background: rgba(250, 204, 21, 0.14);
+      color: #fde047;
+      font-size: 11px;
+      align-self: center;
+      text-align: center;
+    }
+    .chat-toast {
+      position: absolute;
+      top: 58px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 38;
+      max-width: calc(100% - 28px);
+      padding: 6px 14px;
+      border-radius: 9999px;
+      background: rgba(15, 23, 42, 0.90);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #f8fafc;
+      font-size: 12px;
+      font-weight: 700;
+      box-shadow: 0 8px 22px rgba(0,0,0,0.45);
+      pointer-events: none;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .chat-toast.hidden { display: none; }
+    .quick-chip {
+      padding: 2px 7px;
+      border-radius: 8px;
+      background: rgba(51,65,85,0.8);
+      border: 1px solid rgba(255,255,255,0.12);
+      color: #e2e8f0;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .quick-chip:hover { background: rgba(71,85,105,0.95); }
     @media (max-width: 640px) {
       .hud-bar { gap: 5px; padding: 5px 8px; }
       .hud-avatar { width: 28px; height: 28px; }
@@ -276,10 +377,35 @@
         </div>
 
         <div class="flex items-center gap-1 ml-1 pl-2 border-l border-white/15">
+          <button id="chatToggleBtn" class="icon-btn relative" title="Sohbet" aria-label="Sohbet">💬<span id="chatUnreadBadge" class="chat-badge hidden">0</span></button>
           <button id="muteBtn" class="icon-btn" title="Sesi Aç/Kapat" aria-label="Sesi Aç/Kapat">🔊</button>
           <button id="pauseBtn" class="icon-btn" title="Duraklat" aria-label="Duraklat">⏸️</button>
           <button id="menuBtn" class="icon-btn" title="Ana Menü" aria-label="Ana Menü">🏠</button>
         </div>
+      </div>
+
+      <!-- Incoming Chat Toast Bubble -->
+      <div id="chatToast" class="chat-toast hidden"></div>
+
+      <!-- In-Game Floating Chat Drawer -->
+      <div id="chatDrawer" class="chat-drawer hidden">
+        <div class="flex items-center justify-between px-3 py-2 border-b border-white/10 bg-slate-900/75">
+          <span class="text-xs font-black text-sky-300 tracking-wide">💬 SOHBET</span>
+          <button id="chatCloseBtn" type="button" class="text-slate-400 hover:text-white text-sm font-black px-1" aria-label="Kapat">✕</button>
+        </div>
+        <div id="chatMsgs" class="chat-msgs"></div>
+        <div class="flex items-center gap-1 px-2 py-1.5 overflow-x-auto border-t border-white/10 bg-slate-900/55">
+          <button type="button" class="quick-chip" data-q="😂">😂</button>
+          <button type="button" class="quick-chip" data-q="🔥">🔥</button>
+          <button type="button" class="quick-chip" data-q="😎">😎</button>
+          <button type="button" class="quick-chip" data-q="GOL!">GOL!</button>
+          <button type="button" class="quick-chip" data-q="İyi şut!">İyi şut!</button>
+          <button type="button" class="quick-chip" data-q="GG!">GG!</button>
+        </div>
+        <form id="chatForm" class="flex items-center gap-1.5 p-2 border-t border-white/10 bg-slate-950/75">
+          <input id="chatInput" type="text" maxlength="120" autocomplete="off" placeholder="Mesaj yaz..." class="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl bg-slate-900 border border-white/15 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-sky-400 select-text" style="user-select:text;-webkit-user-select:text;" />
+          <button id="chatSendBtn" type="submit" class="px-3 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-black">➤</button>
+        </form>
       </div>
 
       <!-- On-screen Touch / Quick Controls -->
@@ -339,6 +465,7 @@
               <button class="pill-btn" data-diff="easy">Kolay</button>
               <button class="pill-btn active" data-diff="medium">Orta</button>
               <button class="pill-btn" data-diff="hard">Zor</button>
+              <button class="pill-btn" data-diff="impossible">💀 İmkansız</button>
             </div>
             <div class="flex items-center gap-1.5">
               <span class="text-[11px] font-bold text-slate-400">Süre:</span>
@@ -758,7 +885,7 @@
       hudP1Img.src = c1.src;
       hudP2Img.src = c2.src;
       hudP1Name.textContent = c1.name;
-      hudP2Name.textContent = config.mode === 'cpu' ? `${c2.name} (CPU)` : c2.name;
+      hudP2Name.textContent = config.mode === 'cpu' ? `${c2.name} (${config.diff === 'impossible' ? '💀 BOSS' : 'CPU'})` : c2.name;
 
       // Update live preview characters behind menu
       p1 = makePlayer(0, config.p1CharId);
@@ -945,12 +1072,139 @@
           kick: !!(keys['Enter'] || keys['ArrowDown'] || keys['Numpad0'])
         };
       }
-      // Smart, fun CPU AI
+      // Smart, fun CPU AI (with boss-level 'impossible' predictive AI!)
       const d = config.diff;
-      const reaction = d === 'easy' ? 0.68 : d === 'medium' ? 0.90 : 1.05;
       const input = { left: false, right: false, jump: false, kick: false };
       if (p.frozen > 0) return input;
 
+      if (d === 'impossible') {
+        // ---- FULL 60-STEP BALL TRAJECTORY SIMULATOR (ZERO OWN-GOALS + PERFECT SAVES) ----
+        const goalLineX = W - GOAL_W;
+        const safeRightWall = goalLineX - p.radius * 0.56;
+        const safeLeftWall = GOAL_W + p.radius * 0.7;
+
+        let sx = ball.x, sy = ball.y, svx = ball.vx, svy = ball.vy;
+        let threat = false;
+        let threatY = ball.y;
+        let threatT = 99;
+        let bestInterceptX = ball.x + 36;
+        let bestInterceptY = ball.y;
+        let foundIntercept = false;
+        const simDt = 0.025;
+
+        for (let step = 1; step <= 60; step++) {
+          svy += BALL_GRAVITY * simDt;
+          sx += svx * simDt;
+          sy += svy * simDt;
+          if (sy + ball.r > GROUND_Y) {
+            sy = GROUND_Y - ball.r;
+            svy = -Math.abs(svy) * 0.74;
+            svx *= 0.90;
+          }
+          if (sy - ball.r < 12) {
+            sy = 12 + ball.r;
+            svy = Math.abs(svy) * 0.7;
+          }
+          // Check if ball enters P2's goal mouth
+          if (sx + ball.r > goalLineX - 8 && sy > CROSSBAR_Y - 35) {
+            threat = true;
+            threatY = sy;
+            threatT = step * simDt;
+            break;
+          }
+          // Record the earliest point when ball reaches strikeable vertical zone
+          if (!foundIntercept && step >= 3 && step <= 26 && sy > GROUND_Y - 265) {
+            bestInterceptX = sx;
+            bestInterceptY = sy;
+            foundIntercept = true;
+          }
+        }
+
+        const ballBehindMe = ball.x > p.x + 6;
+        const ballDist = Math.hypot(ball.x - p.x, ball.y - p.y);
+        const nearMyGoal = ball.x > goalLineX - 240;
+
+        // ---- TARGET POSITION SELECTION ----
+        let targetX;
+        if (ballBehindMe) {
+          // CRITICAL ANTI-OWN-GOAL RULE:
+          // Never chase the ball straight backward into our own net!
+          if (ball.y < p.y - 30) {
+            // Ball is above us: tuck cleanly onto the goal-line UNDER the ball to deflect UP/LEFT
+            targetX = safeRightWall;
+          } else if (nearMyGoal) {
+            // Ball is low & behind us near our goal: DO NOT push it in!
+            // Hold slightly right of the ball only if there is room, otherwise jump over it to get behind!
+            targetX = Math.min(safeRightWall, ball.x + p.radius + ball.r + 12);
+          } else {
+            // Open field: swing cleanly past the ball to get back goal-side quickly
+            targetX = Math.min(safeRightWall, ball.x + p.radius + 22);
+          }
+        } else if (threat) {
+          // Incoming shot! Calculate exact interception spot well in front of the goal line
+          if (ball.x > W * 0.52) {
+            // Sprint right onto the ball's front-left side or goal line to brick-wall it
+            targetX = Math.min(safeRightWall, Math.max(ball.x + 12, goalLineX - 42));
+          } else {
+            // Shot from far: meet it mid-flight early before it drops
+            targetX = Math.min(safeRightWall, Math.max(bestInterceptX + 26, W * 0.58));
+          }
+        } else {
+          // Normal play: stay strictly goal-side (RIGHT of the ball) and press forward aggressively!
+          const idealOffset = (ball.y < GROUND_Y - 120) ? 24 : 34;
+          targetX = bestInterceptX + idealOffset;
+
+          // If powerup is safe right in front of us and ball is far away in P1's half, grab it!
+          if (powerups.length > 0 && ball.x < W * 0.44 && ball.vx < 80) {
+            const pu = powerups[0];
+            if (pu.x > W * 0.40 && pu.x < goalLineX - 90 && pu.y > GROUND_Y - 240) {
+              targetX = pu.x;
+            }
+          }
+
+          // Never leave own goal empty against a fast break
+          if (ball.vx > 120 && targetX < W * 0.58) {
+            targetX = Math.max(targetX, Math.min(safeRightWall, ball.x + 56));
+          }
+        }
+
+        // Strict pitch clamping
+        targetX = Math.max(safeLeftWall, Math.min(safeRightWall, targetX));
+
+        // ---- CRISP MOVEMENT ----
+        if (p.x < targetX - 5) input.right = true;
+        else if (p.x > targetX + 5) input.left = true;
+
+        // If ball is low right behind our heels near own goal, DO NOT walk right into it!
+        if (ballBehindMe && ball.y >= p.y - 25 && ball.x < p.x + p.radius + ball.r + 36 && ball.x > goalLineX - 280) {
+          input.right = false;
+          // Leap cleanly straight up/forward to clear space without own-goaling
+          if (p.grounded && p.aiJumpCd <= 0) {
+            input.jump = true;
+            p.aiJumpCd = 0.14;
+          }
+        }
+
+        // ---- PRECISION JUMPING ----
+        const dx = ball.x - p.x;
+        const dy = p.y - ball.y;
+        const highThreatJump = threat && threatT < 0.72 && (threatY < GROUND_Y - 58 || ball.y < GROUND_Y - 82);
+        const overheadBlock = !ballBehindMe && dx > -165 && dx < 12 && dy > 28 && dy < 255;
+        const lineSaveJump = ball.x > goalLineX - 310 && ball.vx > 45 && ball.y < GROUND_Y - 68;
+        if (p.grounded && p.aiJumpCd <= 0 && (highThreatJump || overheadBlock || lineSaveJump)) {
+          input.jump = true;
+          p.aiJumpCd = 0.06;
+        }
+
+        // ---- LETHAL STRIKE (ONLY when ball is strictly in front of us -> ZERO own-goal kicks!) ----
+        const strikeReach = p.radius + ball.r + 68;
+        if (!ballBehindMe && ballDist < strikeReach && ball.x <= p.x + 4 && ball.y > p.y - 68) {
+          input.kick = true;
+        }
+        return input;
+      }
+
+      const reaction = d === 'easy' ? 0.68 : d === 'medium' ? 0.90 : 1.05;
       // Target slightly to the RIGHT of the ball so AI kicks it toward P1's goal (left)
       let targetX = ball.x + 34;
       if (ball.x < W * 0.28 && ball.y > 360) {
@@ -1008,7 +1262,8 @@
 
       const input = state === 'playing' ? getPlayerInput(p) : { left: false, right: false, jump: false, kick: false };
       const speedMult = p.frozen > 0 ? 0 : (p.buffSpeed > 0 ? 1.42 : 1.0);
-      const maxSpeed = 430 * p.ch.speed * speedMult;
+      const bossBoost = (p.idx === 1 && config.mode === 'cpu' && config.diff === 'impossible') ? 1.28 : 1.0;
+      const maxSpeed = 430 * p.ch.speed * speedMult * bossBoost;
       const accel = p.grounded ? 3400 : 2100;
 
       if (input.left && !input.right) {
@@ -1022,7 +1277,8 @@
       p.vx = Math.max(-maxSpeed, Math.min(maxSpeed, p.vx));
 
       if (input.jump && p.grounded && p.frozen <= 0) {
-        p.vy = -785 * p.ch.jump;
+        const bossJumpBoost = (p.idx === 1 && config.mode === 'cpu' && config.diff === 'impossible') ? 1.08 : 1.0;
+        p.vy = -785 * p.ch.jump * bossJumpBoost;
         p.grounded = false;
         p.squash = 1.18;
         AudioFX.jump();
@@ -1031,7 +1287,7 @@
 
       if (input.kick && p.kickCooldown <= 0 && p.frozen <= 0) {
         p.kickAnim = 1.0;
-        p.kickCooldown = 0.24;
+        p.kickCooldown = (p.idx === 1 && config.mode === 'cpu' && config.diff === 'impossible') ? 0.12 : 0.24;
         stats.kicks[p.idx]++;
         tryKickBall(p);
       }
@@ -1075,10 +1331,11 @@
       if (dist <= reach) {
         const isFire = p.buffFire > 0;
         const pwr = (isFire ? 1.48 : 1.0) * p.ch.power;
-        const dirX = p.facing * 0.88 + (dx / (dist + 1)) * 0.25;
-        const dirY = -0.52 - Math.random() * 0.14;
+        const isBoss = (p.idx === 1 && config.mode === 'cpu' && config.diff === 'impossible');
+        const dirX = isBoss ? -0.94 : (p.facing * 0.88 + (dx / (dist + 1)) * 0.25);
+        const dirY = isBoss ? (-0.28 - (ball.y > GROUND_Y - 110 ? 0.18 : 0.04)) : (-0.52 - Math.random() * 0.14);
         const len = Math.hypot(dirX, dirY);
-        const kickSpeed = 820 * pwr;
+        const kickSpeed = (isBoss ? 920 : 820) * pwr;
         ball.vx = (dirX / len) * kickSpeed + p.vx * 0.28;
         ball.vy = (dirY / len) * kickSpeed;
         ball.omega = p.facing * (isFire ? 18 : 11);
@@ -1139,6 +1396,11 @@
           const imp = -(1 + restitution) * relNormal;
           ball.vx += imp * nx + p.vx * 0.42;
           ball.vy += imp * ny + p.vy * 0.25 - 65;
+          // Boss reflex clearance: never deflect downward/back into own right goal!
+          if (p.idx === 1 && config.mode === 'cpu' && config.diff === 'impossible' && ball.vx > 0 && ball.x > W * 0.55) {
+            ball.vx = -Math.max(260, Math.abs(ball.vx) * 0.72);
+            ball.vy = Math.min(ball.vy, -240);
+          }
           // Extra head bump feel if moving fast
           const speed = Math.hypot(ball.vx, ball.vy);
           if (speed > 980) {
@@ -1276,6 +1538,46 @@
       AudioFX.goal();
       spawnConfetti();
       updateHUD();
+
+      // Fun CPU bot chat reactions on goals!
+      if (config.mode === 'cpu') {
+        const botName = `${p2.ch.name} (CPU)`;
+        if (scorerIdx === 1) {
+          const botScoreLines = [
+            '😎 GOL BE!',
+            '🔥 Alev aldı buralar!',
+            '😂 Bu kolaydı!',
+            '⚡ Çok hızlıydım!',
+            '🚀 Roket gibi gitti!',
+            '👏 İyi denemeydi!',
+            '🏆 Kupa benim!',
+            '💀 Yakalayamadın!'
+          ];
+          if (config.diff === 'impossible') {
+            botScoreLines.push('🤖 Matematiksel olarak imkansız!', '🧱 Kalemde duvar var!', '👑 Bir gol bile atamazsın!');
+          }
+          const pick = botScoreLines[Math.floor(Math.random() * botScoreLines.length)];
+          setTimeout(() => {
+            if (config.mode === 'cpu' && typeof receiveChatMessage === 'function') {
+              receiveChatMessage(botName, pick, false);
+            }
+          }, 550);
+        } else if (Math.random() < 0.65) {
+          const botConcedeLines = [
+            '😱 Vay be!',
+            '👏 Güzel şuttu!',
+            '🔥 Maç şimdi başladı!',
+            '🙃 Şanslıydın!',
+            '😤 Rövanşı alırım!'
+          ];
+          const pick = botConcedeLines[Math.floor(Math.random() * botConcedeLines.length)];
+          setTimeout(() => {
+            if (config.mode === 'cpu' && typeof receiveChatMessage === 'function') {
+              receiveChatMessage(botName, pick, false);
+            }
+          }, 700);
+        }
+      }
     }
 
     function updatePowerups(dt) {
@@ -1966,6 +2268,8 @@
     // ========= 12. EVENT LISTENERS =========
     window.addEventListener('resize', resizeCanvas);
     window.addEventListener('keydown', (e) => {
+      const tag = (document.activeElement && document.activeElement.tagName) || '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
         e.preventDefault();
       }
@@ -2006,6 +2310,7 @@
         document.querySelectorAll('[data-diff]').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         config.diff = btn.dataset.diff;
+        syncSelectionUI();
       });
     });
     document.querySelectorAll('[data-dur]').forEach(btn => {
@@ -2259,6 +2564,10 @@
           startMatch(true);
         } else if (data.type === 'input' && net.role === 'host') {
           net.guestInput = { left: !!data.left, right: !!data.right, jump: !!data.jump, kick: !!data.kick };
+        } else if (data.type === 'chat') {
+          const safeName = String(data.name || 'Rakip').slice(0, 20);
+          const safeText = String(data.text || '').trim().slice(0, 120);
+          if (safeText) receiveChatMessage(safeName, safeText, false);
         } else if (data.type === 'state' && net.role === 'guest') {
           if (typeof data.q === 'number' && data.q <= net.lastRecvSeq) return;
           net.lastRecvSeq = data.q || 0;
@@ -2347,6 +2656,104 @@
       copyTextSafe(`${base}?oda=${net.roomCode}`, 'Davet linki kopyalandı! Arkadaşına gönder.');
     });
     document.getElementById('leaveRoomBtn').addEventListener('click', () => leaveRoom('Odadan çıkıldı.'));
+
+    // ========= 14. IN-GAME ONLINE CHAT =========
+    const chatDrawer = document.getElementById('chatDrawer');
+    const chatMsgs = document.getElementById('chatMsgs');
+    const chatInput = document.getElementById('chatInput');
+    const chatUnreadBadge = document.getElementById('chatUnreadBadge');
+    const chatToast = document.getElementById('chatToast');
+    let chatUnread = 0;
+    let chatToastTimer = null;
+
+    function isChatOpen() {
+      return !chatDrawer.classList.contains('hidden');
+    }
+
+    function appendChatLine(sender, text, kind = 'other') {
+      const row = document.createElement('div');
+      row.className = `chat-line ${kind === 'me' ? 'me' : (kind === 'sys' ? 'sys' : '')}`;
+      if (kind === 'sys') {
+        row.textContent = text;
+      } else {
+        const nameSpan = document.createElement('span');
+        nameSpan.className = kind === 'me' ? 'font-extrabold text-amber-200 mr-1' : 'font-extrabold text-rose-300 mr-1';
+        nameSpan.textContent = `${sender}:`;
+        const msgSpan = document.createElement('span');
+        msgSpan.className = 'text-slate-100';
+        msgSpan.textContent = text;
+        row.appendChild(nameSpan);
+        row.appendChild(msgSpan);
+      }
+      chatMsgs.appendChild(row);
+      while (chatMsgs.children.length > 40) chatMsgs.removeChild(chatMsgs.firstChild);
+      chatMsgs.scrollTop = chatMsgs.scrollHeight;
+    }
+
+    function showChatToast(sender, text) {
+      chatToast.textContent = `💬 ${sender}: ${text}`;
+      chatToast.classList.remove('hidden');
+      if (chatToastTimer) clearTimeout(chatToastTimer);
+      chatToastTimer = setTimeout(() => chatToast.classList.add('hidden'), 3200);
+    }
+
+    function receiveChatMessage(sender, text, isMe = false) {
+      appendChatLine(sender, text, isMe ? 'me' : 'other');
+      if (!isMe) {
+        AudioFX.tone(740, 0.06, 'sine', 0.08, 980);
+        if (!isChatOpen()) {
+          chatUnread++;
+          chatUnreadBadge.textContent = chatUnread > 9 ? '9+' : String(chatUnread);
+          chatUnreadBadge.classList.remove('hidden');
+          showChatToast(sender, text);
+        }
+      }
+    }
+
+    function toggleChat(forceOpen = null) {
+      const open = forceOpen !== null ? forceOpen : !isChatOpen();
+      chatDrawer.classList.toggle('hidden', !open);
+      if (open) {
+        chatUnread = 0;
+        chatUnreadBadge.classList.add('hidden');
+        chatToast.classList.add('hidden');
+        chatMsgs.scrollTop = chatMsgs.scrollHeight;
+        setTimeout(() => chatInput.focus(), 40);
+      } else {
+        chatInput.blur();
+      }
+    }
+
+    function sendChatText(rawText) {
+      const text = String(rawText || '').trim().slice(0, 120);
+      if (!text) return;
+      const myChar = net.role === 'guest' ? p2.ch : p1.ch;
+      const myName = myChar ? myChar.name : 'Ben';
+      if (config.mode === 'online' && net.connected) {
+        sendNet({ type: 'chat', name: myName, text });
+        receiveChatMessage(myName, text, true);
+      } else {
+        receiveChatMessage(myName, text, true);
+      }
+    }
+
+    document.getElementById('chatToggleBtn').addEventListener('click', () => {
+      AudioFX.unlock();
+      toggleChat();
+    });
+    document.getElementById('chatCloseBtn').addEventListener('click', () => toggleChat(false));
+    document.getElementById('chatForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      sendChatText(chatInput.value);
+      chatInput.value = '';
+    });
+    document.querySelectorAll('.quick-chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        AudioFX.unlock();
+        sendChatText(btn.dataset.q || '');
+      });
+    });
+    appendChatLine('', 'Arkadaşınla yazışmak için mesaj yaz veya hızlı tepkilere dokun!', 'sys');
 
     // Init
     window.addEventListener('load', () => {
