@@ -377,6 +377,7 @@
         </div>
 
         <div class="flex items-center gap-1 ml-1 pl-2 border-l border-white/15">
+          <button id="announcerBtn" class="icon-btn" title="Spiker Stüdyosu" aria-label="Spiker Stüdyosu">🎙️</button>
           <button id="chatToggleBtn" class="icon-btn relative" title="Sohbet" aria-label="Sohbet">💬<span id="chatUnreadBadge" class="chat-badge hidden">0</span></button>
           <button id="muteBtn" class="icon-btn" title="Sesi Aç/Kapat" aria-label="Sesi Aç/Kapat">🔊</button>
           <button id="pauseBtn" class="icon-btn" title="Duraklat" aria-label="Duraklat">⏸️</button>
@@ -503,8 +504,9 @@
             <span id="p2ControlsHint" class="hidden sm:inline"> &nbsp;|&nbsp; <b>P2:</b> <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-white/15">←</kbd> <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-white/15">→</kbd> • <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-white/15">↑</kbd> • <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-white/15">Enter</kbd></span>
           </div>
 
-          <div class="flex justify-center">
+          <div class="flex flex-wrap items-center justify-center gap-2.5">
             <button id="startBtn" class="play-cta">⚽ OYNA!</button>
+            <button id="openStudioFromMenuBtn" type="button" class="pill-btn py-2.5 px-4 text-sm border-amber-400/45 text-amber-200 hover:bg-amber-500/20">🎙️ Spiker Kaydet</button>
           </div>
         </div>
       </div>
@@ -557,6 +559,33 @@
           <div class="flex flex-wrap justify-center gap-2.5">
             <button id="rematchBtn" class="play-cta py-2.5 px-6 text-base">🔥 RÖVANŞ</button>
             <button id="endMenuBtn" class="pill-btn py-2.5 px-5 text-sm">🏠 Ana Menü</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ANNOUNCER STUDIO OVERLAY -->
+      <div id="announcerOverlay" class="overlay hidden" style="z-index:45;">
+        <div class="modal-card max-w-lg">
+          <div class="flex items-center justify-between mb-2">
+            <div>
+              <h2 class="text-xl font-black text-amber-300">🎙️ SPİKER STÜDYOSU</h2>
+              <p class="text-xs text-slate-300">Kendi sesinle kayıt yap, maçta anlık çalsın! (Maks. 4 sn)</p>
+            </div>
+            <button id="closeAnnouncerBtn" type="button" class="icon-btn" aria-label="Kapat">✕</button>
+          </div>
+
+          <div class="flex items-center justify-between bg-slate-900/70 border border-white/10 rounded-xl px-3 py-2 mb-3 text-xs">
+            <label class="flex items-center gap-2 font-bold text-slate-200 cursor-pointer">
+              <input id="announcerEnabledToggle" type="checkbox" checked class="w-4 h-4 accent-emerald-400" />
+              Maç sırasında spiker seslerini çal
+            </label>
+            <span id="announcerStatus" class="font-bold text-emerald-300">Hazır</span>
+          </div>
+
+          <div id="announcerSlots" class="flex flex-col gap-2 mb-3"></div>
+
+          <div class="text-[11px] text-slate-400 bg-slate-900/50 border border-white/10 rounded-xl px-3 py-2 text-center">
+            Seslerin tarayıcında saklanır (cihazından dışarı çıkmaz). Her kaydı istediğin zaman silip yeniden çekebilirsin.
           </div>
         </div>
       </div>
@@ -1339,6 +1368,9 @@
         ball.vx = (dirX / len) * kickSpeed + p.vx * 0.28;
         ball.vy = (dirY / len) * kickSpeed;
         ball.omega = p.facing * (isFire ? 18 : 11);
+        if (ball.lastHitBy !== p.idx && typeof Announcer !== 'undefined') {
+          Announcer.playPossession(p.idx);
+        }
         ball.lastHitBy = p.idx;
         if (isFire) {
           ball.fireTimer = 1.1;
@@ -1408,6 +1440,9 @@
             ball.vy = (ball.vy / speed) * 980;
           }
           ball.omega = (ball.vx * 0.015);
+          if (ball.lastHitBy !== p.idx && typeof Announcer !== 'undefined') {
+            Announcer.playPossession(p.idx);
+          }
           ball.lastHitBy = p.idx;
           p.squash = 0.90;
           AudioFX.bounce();
@@ -1492,6 +1527,7 @@
             stats.posts++;
             screenShake = Math.max(screenShake, 8);
             AudioFX.post();
+            if (typeof Announcer !== 'undefined') Announcer.play('post');
             if (b.side === 0) netShakeL = 1;
             else netShakeR = 1;
             spawnText('DİREKTEN!', b.x + (b.side === 0 ? 55 : -55), b.y - 26, '#f8fafc', 20);
@@ -1536,6 +1572,7 @@
       const scorerName = scorerIdx === 0 ? p1.ch.name : p2.ch.name;
       goalBannerText = `GOL! ${scorerName.toUpperCase()}!`;
       AudioFX.goal();
+      if (typeof Announcer !== 'undefined') Announcer.play('goal', true);
       spawnConfetti();
       updateHUD();
 
@@ -2198,6 +2235,7 @@
           state = 'playing';
           AudioFX.whistle(false);
           spawnText('BAŞLA!', W / 2, 180, '#fde047', 42);
+          if (typeof Announcer !== 'undefined') Announcer.play('start');
         }
         return;
       }
@@ -2518,6 +2556,7 @@
       net.roomCode = '';
       net.connected = false;
       net.targetState = null;
+      if (typeof Announcer !== 'undefined') Announcer.remoteClips = {};
       net.seq = 0;
       net.lastRecvSeq = -1;
       net.pendingSnap = false;
@@ -2537,6 +2576,9 @@
         if (net.role === 'host') {
           setOnlineStatus('Arkadaşın bağlandı! ✓ Maçı başlatabilirsin.', 'text-emerald-300');
           sendNet({ type: 'lobby', charId: config.p1CharId, duration: config.duration });
+          if (typeof Announcer !== 'undefined') {
+            setTimeout(() => Announcer.syncToGuest(), 250);
+          }
         } else {
           setOnlineStatus('Odaya bağlandın! ✓ Oda sahibinin başlatması bekleniyor.', 'text-emerald-300');
           sendNet({ type: 'lobby', charId: config.p2CharId, duration: config.duration });
@@ -2564,6 +2606,16 @@
           startMatch(true);
         } else if (data.type === 'input' && net.role === 'host') {
           net.guestInput = { left: !!data.left, right: !!data.right, jump: !!data.jump, kick: !!data.kick };
+        } else if (data.type === 'announcer_clips' && net.role === 'guest') {
+          if (data.clips && typeof data.clips === 'object' && typeof Announcer !== 'undefined') {
+            Announcer.remoteClips = data.clips;
+            const n = Object.keys(data.clips).length;
+            if (n > 0) setAnnouncerStatus(`Oda sahibinin ${n} spiker sesi yüklendi ✓`, 'text-emerald-300');
+          }
+        } else if (data.type === 'announcer_play' && net.role === 'guest') {
+          if (typeof Announcer !== 'undefined' && typeof data.slot === 'string') {
+            Announcer.play(data.slot, data.force === 1, true);
+          }
         } else if (data.type === 'chat') {
           const safeName = String(data.name || 'Rakip').slice(0, 20);
           const safeText = String(data.text || '').trim().slice(0, 120);
@@ -2754,6 +2806,234 @@
       });
     });
     appendChatLine('', 'Arkadaşınla yazışmak için mesaj yaz veya hızlı tepkilere dokun!', 'sys');
+
+    // ========= 15. VOICE ANNOUNCER STUDIO (MediaRecorder + localStorage) =========
+    const ANNOUNCER_SLOTS = [
+      { id: 'p1',    label: 'Top 1. Oyuncuda',  hint: 'Örn: "Şimdi top 1. oyuncuda!"' },
+      { id: 'p2',    label: 'Top 2. Oyuncuda',  hint: 'Örn: "Top şimdi 2. oyuncuda!"' },
+      { id: 'goal',  label: 'Mükemmel Gol!',    hint: 'Örn: "Mükemmel bir goll!"' },
+      { id: 'post',  label: 'Direkten Döndü!',  hint: 'Örn: "Ahh, direkten döndü!"' },
+      { id: 'start', label: 'Maç Başlıyor!',    hint: 'Örn: "Büyük maç başlıyor!"' }
+    ];
+
+    const Announcer = {
+      enabled: true,
+      clips: {},          // slotId -> data:audio/... URI (local saved)
+      remoteClips: {},    // slotId -> data:audio/... URI (synced from Host in online mode)
+      mediaRecorder: null,
+      activeSlot: null,
+      recordTimer: null,
+      activeAudio: null,
+      lastPlayAt: 0,
+      lastPossessionAt: 0,
+      storageKey: 'kkt_announcer_clips_v1',
+
+      load() {
+        try {
+          const raw = localStorage.getItem(this.storageKey);
+          if (raw) this.clips = JSON.parse(raw) || {};
+          const en = localStorage.getItem(this.storageKey + '_en');
+          if (en !== null) this.enabled = en === '1';
+        } catch (_) {}
+        const toggle = document.getElementById('announcerEnabledToggle');
+        if (toggle) toggle.checked = this.enabled;
+      },
+
+      save() {
+        try {
+          localStorage.setItem(this.storageKey, JSON.stringify(this.clips));
+          localStorage.setItem(this.storageKey + '_en', this.enabled ? '1' : '0');
+        } catch (_) {
+          setAnnouncerStatus('Kayıt alanı dolu olabilir.', 'text-amber-300');
+        }
+      },
+
+      getClip(slotId) {
+        if (config.mode === 'online' && net.role === 'guest' && this.remoteClips[slotId]) {
+          return this.remoteClips[slotId];
+        }
+        return this.clips[slotId] || '';
+      },
+
+      syncToGuest() {
+        if (config.mode !== 'online' || net.role !== 'host' || !net.connected) return;
+        const payload = {};
+        let count = 0;
+        for (const [k, v] of Object.entries(this.clips)) {
+          if (typeof v === 'string' && v.startsWith('data:audio') && v.length < 240000) {
+            payload[k] = v;
+            count++;
+          }
+        }
+        sendNet({ type: 'announcer_clips', clips: payload });
+        if (count > 0 && typeof setAnnouncerStatus === 'function') {
+          setAnnouncerStatus(`Online paylaşıldı (${count} ses) ✓`, 'text-emerald-300');
+        }
+      },
+
+      playPossession(playerIdx) {
+        const slot = playerIdx === 0 ? 'p1' : 'p2';
+        const now = performance.now();
+        if (now - this.lastPossessionAt < 4500) return;
+        if (!this.getClip(slot)) return;
+        this.lastPossessionAt = now;
+        this.play(slot, false);
+      },
+
+      play(slotId, force = false, fromRemote = false) {
+        // Host triggers Guest playback simultaneously over WebRTC!
+        if (!fromRemote && config.mode === 'online' && net.role === 'host' && net.connected) {
+          if (this.clips[slotId]) {
+            sendNet({ type: 'announcer_play', slot: slotId, force: force ? 1 : 0 });
+          }
+        }
+        if (!this.enabled || AudioFX.muted) return;
+        const src = this.getClip(slotId);
+        if (!src) return;
+        const now = performance.now();
+        if (!force && now - this.lastPlayAt < 1800) return;
+        this.lastPlayAt = now;
+        try {
+          if (this.activeAudio) {
+            this.activeAudio.pause();
+            this.activeAudio.currentTime = 0;
+          }
+          const a = new Audio(src);
+          a.volume = 0.95;
+          this.activeAudio = a;
+          a.play().catch(() => {});
+        } catch (_) {}
+      },
+
+      preview(slotId) {
+        const src = this.clips[slotId];
+        if (!src) return;
+        try {
+          if (this.activeAudio) { this.activeAudio.pause(); }
+          const a = new Audio(src);
+          this.activeAudio = a;
+          a.play().catch(() => {});
+        } catch (_) {}
+      },
+
+      remove(slotId) {
+        delete this.clips[slotId];
+        this.save();
+        this.syncToGuest();
+        renderAnnouncerSlots();
+        setAnnouncerStatus('Kayıt silindi.', 'text-slate-300');
+      },
+
+      async toggleRecord(slotId) {
+        if (this.mediaRecorder && this.mediaRecorder.state === 'recording') {
+          this.mediaRecorder.stop();
+          return;
+        }
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+          setAnnouncerStatus('Bu tarayıcı mikrofon kaydını desteklemiyor.', 'text-rose-300');
+          return;
+        }
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+            ? 'audio/webm;codecs=opus'
+            : (MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : '');
+          const mr = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+          const chunks = [];
+          this.activeSlot = slotId;
+          this.mediaRecorder = mr;
+
+          mr.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+          mr.onstop = () => {
+            clearTimeout(this.recordTimer);
+            stream.getTracks().forEach(t => t.stop());
+            const blob = new Blob(chunks, { type: mr.mimeType || 'audio/webm' });
+            const reader = new FileReader();
+            reader.onloadend = () => {
+              this.clips[slotId] = String(reader.result || '');
+              this.activeSlot = null;
+              this.mediaRecorder = null;
+              this.save();
+              this.syncToGuest();
+              renderAnnouncerSlots();
+              setAnnouncerStatus('Kaydedildi! ✓', 'text-emerald-300');
+            };
+            reader.readAsDataURL(blob);
+          };
+
+          mr.start();
+          renderAnnouncerSlots();
+          setAnnouncerStatus('Kaydediliyor... (maks. 4 sn)', 'text-rose-300');
+          this.recordTimer = setTimeout(() => {
+            if (mr.state === 'recording') mr.stop();
+          }, 4000);
+        } catch (_) {
+          this.activeSlot = null;
+          this.mediaRecorder = null;
+          setAnnouncerStatus('Mikrofon izni verilmedi.', 'text-rose-300');
+          renderAnnouncerSlots();
+        }
+      }
+    };
+
+    function setAnnouncerStatus(msg, cls = 'text-emerald-300') {
+      const el = document.getElementById('announcerStatus');
+      if (!el) return;
+      el.className = `font-bold ${cls}`;
+      el.textContent = msg;
+    }
+
+    function renderAnnouncerSlots() {
+      const box = document.getElementById('announcerSlots');
+      if (!box) return;
+      box.innerHTML = '';
+      ANNOUNCER_SLOTS.forEach(s => {
+        const has = !!Announcer.clips[s.id];
+        const isRec = Announcer.activeSlot === s.id;
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-900/75 border ' + (isRec ? 'border-rose-400/70' : (has ? 'border-emerald-400/35' : 'border-white/10'));
+        row.innerHTML = `
+          <div class="min-w-0">
+            <div class="text-xs font-extrabold text-white flex items-center gap-1.5">
+              <span>${s.label}</span>
+              ${has ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">Hazır ✓</span>' : ''}
+            </div>
+            <div class="text-[10px] text-slate-400 truncate">${s.hint}</div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" data-rec="${s.id}" class="pill-btn py-1 px-2.5 text-[11px] ${isRec ? 'bg-rose-600 border-rose-300 text-white' : 'border-rose-400/45 text-rose-200'}">${isRec ? '⏹️ Durdur' : '🔴 Kaydet'}</button>
+            <button type="button" data-play="${s.id}" class="pill-btn py-1 px-2 text-[11px]" ${has ? '' : 'disabled style="opacity:0.35;cursor:not-allowed;"'}>▶️</button>
+            <button type="button" data-del="${s.id}" class="pill-btn py-1 px-2 text-[11px]" ${has ? '' : 'disabled style="opacity:0.35;cursor:not-allowed;"'}>🗑️</button>
+          </div>
+        `;
+        box.appendChild(row);
+      });
+      box.querySelectorAll('[data-rec]').forEach(b => b.addEventListener('click', () => Announcer.toggleRecord(b.dataset.rec)));
+      box.querySelectorAll('[data-play]').forEach(b => b.addEventListener('click', () => Announcer.preview(b.dataset.play)));
+      box.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => Announcer.remove(b.dataset.del)));
+    }
+
+    const announcerOverlay = document.getElementById('announcerOverlay');
+    function openAnnouncerStudio() {
+      AudioFX.unlock();
+      if (state === 'playing') togglePause();
+      renderAnnouncerSlots();
+      announcerOverlay.classList.remove('hidden');
+    }
+    function closeAnnouncerStudio() {
+      if (Announcer.mediaRecorder && Announcer.mediaRecorder.state === 'recording') {
+        Announcer.mediaRecorder.stop();
+      }
+      announcerOverlay.classList.add('hidden');
+    }
+    document.getElementById('announcerBtn').addEventListener('click', openAnnouncerStudio);
+    document.getElementById('openStudioFromMenuBtn').addEventListener('click', openAnnouncerStudio);
+    document.getElementById('closeAnnouncerBtn').addEventListener('click', closeAnnouncerStudio);
+    document.getElementById('announcerEnabledToggle').addEventListener('change', (e) => {
+      Announcer.enabled = !!e.target.checked;
+      Announcer.save();
+    });
+    Announcer.load();
 
     // Init
     window.addEventListener('load', () => {
